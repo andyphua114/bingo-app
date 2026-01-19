@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bingo Number Caller</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #1a1a1a;
+            --text-color: #ffffff;
+            --accent-blue: #00f3ff;
+            --accent-green: #39ff14;
+            --glass-bg: rgba(255, 255, 255, 0.05);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --grid-dimmed: rgba(255, 255, 255, 0.15); /* Slightly lower opacity */
+            --grid-bg: rgba(0, 0, 0, 0.3);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            height: 100vh;
+            overflow: hidden; /* No body scroll */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .container {
+            width: 100%;
+            height: 100%;
+            max-width: 1400px;
+            padding: 1.5rem;
+            display: flex; /* Changed from Grid to Flex for better vertical stacking control */
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+
+        /* --- Header --- */
+        header {
+            display: flex;
+            justify-content: center; /* Center title since toggle is gone */
+            align-items: center;
+            padding: 1rem 2rem;
+            background: var(--glass-bg);
+            backdrop-filter: blur(10px);
+            border-radius: 16px;
+            border: 1px solid var(--glass-border);
+            flex-shrink: 0; /* Don't shrink */
+        }
+
+        h1 {
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            background: linear-gradient(90deg, var(--accent-blue), var(--accent-green));
+            background-clip: text;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-size: 2rem;
+            margin: 0;
+        }
+
+        /* --- Main Display (Current Number) --- */
+        .main-display {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            flex-grow: 0; /* Don't take extra space, let grid have it */
+            flex-shrink: 0;
+            height: 25vh; /* Fixed height ratio or let it auto-size? Fixed helps grid stability */
+            perspective: 1000px;
+        }
+
+        .number-stage {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            transform-style: preserve-3d;
+        }
+
+        .current-number {
+            font-size: 15vh; /* Responsive font size based on viewport height */
+            font-weight: 800;
+            color: var(--accent-blue);
+            text-shadow: 0 0 40px rgba(0, 243, 255, 0.4);
+            z-index: 2;
+            line-height: 1;
+            /* Ensure initial state is visible */
+            opacity: 1;
+            transform: rotateX(0) rotateY(0) rotateZ(0);
+        }
+
+        .is-tumbling {
+            animation: tumble 2.0s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+        }
+
+        @keyframes tumble {
+            0% { 
+                transform: rotateX(0) rotateY(0) rotateZ(0);
+                scale: 0.1;
+                opacity: 0; 
+                filter: blur(0); 
+            }
+            10% {
+                opacity: 1;
+            }
+            40% {
+                filter: blur(12px); /* Motion blur during fast spin */
+                scale: 0.8;
+            }
+            100% { 
+                transform: rotateX(1080deg) rotateY(720deg) rotateZ(360deg);
+                scale: 1; 
+                opacity: 1; 
+                filter: blur(0); 
+            }
+        }
+
+        /* --- Grid Board --- */
+        .board-container {
+            background: var(--glass-bg);
+            backdrop-filter: blur(10px);
+            border-radius: 16px;
+            border: 1px solid var(--glass-border);
+            padding: 1rem;
+            flex-grow: 1; /* Take remaining space */
+            overflow: hidden; /* Prevent scrolling */
+            display: flex;
+            flex-direction: column;
+        }
+
+        .board-grid {
+            display: grid;
+            gap: 6px;
+            width: 100%;
+            height: 100%;
+            justify-content: center;
+            align-content: center; /* Center content vertically */
+            /* Grid Template Cols set via JS */
+        }
+
+        .grid-cell {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: var(--grid-bg);
+            color: var(--grid-dimmed);
+            border-radius: 6px;
+            font-weight: 600;
+            font-size: 1.2rem; /* Will be safer or calc()'d? keeping generic for now */
+            transition: all 0.3s ease-out;
+            box-shadow: inset 0 0 5px rgba(0,0,0,0.2);
+            position: relative;
+        }
+        
+        /* Dynamic font sizing for cells to ensure they fit */
+        .grid-cell {
+             font-size: clamp(0.8rem, 2vw, 1.5rem);
+        }
+
+        .grid-cell.active {
+            background: var(--accent-green);
+            color: var(--bg-color);
+            box-shadow: 0 0 15px var(--accent-green);
+            transform: scale(1.05); /* reduced scale to prevent overflow collision */
+            font-weight: 800;
+            z-index: 10;
+        }
+
+        /* --- Controls --- */
+        .control-panel {
+            display: flex;
+            justify-content: center;
+            gap: 2rem;
+            padding: 0.5rem;
+            flex-shrink: 0;
+        }
+
+        button {
+            padding: 1rem 2rem;
+            border: none;
+            border-radius: 12px;
+            font-family: inherit;
+            font-weight: 600;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s, opacity 0.2s;
+            text-transform: uppercase;
+        }
+
+        button:active {
+            transform: scale(0.98);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--accent-blue), #00a8cc);
+            color: #000;
+            box-shadow: 0 4px 15px rgba(0, 243, 255, 0.3);
+            font-size: 1.2rem;
+            padding: 1.2rem 3rem;
+            min-width: 250px;
+        }
+        
+        .btn-primary:hover:not(:disabled) {
+            box-shadow: 0 6px 20px rgba(0, 243, 255, 0.5);
+            transform: translateY(-2px);
+        }
+
+        .btn-danger {
+            background: rgba(255, 59, 59, 0.15);
+            color: #ff3b3b;
+            border: 1px solid rgba(255, 59, 59, 0.3);
+        }
+
+        .btn-danger:hover {
+            background: rgba(255, 59, 59, 0.3);
+            box-shadow: 0 0 10px rgba(255, 59, 59, 0.2);
+        }
+
+        /* --- Setup Modal --- */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(8px);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+
+        .setup-modal {
+            background: #252525;
+            padding: 3rem;
+            border-radius: 20px;
+            border: 1px solid var(--glass-border);
+            text-align: center;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+            max-width: 400px;
+            width: 90%;
+        }
+
+        .setup-modal h2 {
+            margin-bottom: 1.5rem;
+            color: var(--accent-blue);
+        }
+
+        .input-group {
+            margin-bottom: 2rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            align-items: flex-start;
+        }
+
+        .input-group label {
+            font-size: 0.9rem;
+            color: #aaa;
+        }
+
+        .input-group input {
+            width: 100%;
+            padding: 1rem;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid #444;
+            border-radius: 8px;
+            color: #fff;
+            font-size: 1.2rem;
+            font-family: inherit;
+        }
+        
+        .input-group input:focus {
+            outline: none;
+            border-color: var(--accent-blue);
+        }
+
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Setup Modal -->
+    <div id="setup-modal" class="modal-overlay">
+        <div class="setup-modal">
+            <h2>Bingo Setup</h2>
+            <div class="input-group">
+                <label for="max-number">Max Number (1-99)</label>
+                <input type="number" id="max-number" value="75" min="1" max="99">
+            </div>
+            <div class="input-group">
+                <label for="drawn-input">Already Drawn (Optional)</label>
+                <input type="text" id="drawn-input" placeholder="e.g. 5, 12, 44">
+            </div>
+            <button id="start-btn" class="btn-primary">Start Game</button>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- Header -->
+        <header>
+            <h1>Bingo Caller</h1>
+        </header>
+
+        <!-- Main Display -->
+        <div class="main-display">
+            <div class="number-stage">
+                <div id="current-number-display" class="current-number">-</div>
+            </div>
+        </div>
+
+        <!-- Board -->
+        <div class="board-container">
+            <div id="bingo-board" class="board-grid">
+                <!-- Grid items generated by JS -->
+            </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="control-panel">
+            <button id="draw-btn" class="btn-primary">Call Next Number</button>
+            <button id="reset-btn" class="btn-danger">Reset Board</button>
+        </div>
+    </div>
+
+    <!-- Audio Element -->
+    <!-- REPLACE 'bingo_pop.mp3' WITH YOUR LOCAL FILE NAME. -->
+    <audio id="bingo-sound">
+        <source src="bingo_pop.mp3" type="audio/mpeg">
+    </audio>
+
+    <script>
+        // --- State ---
+        let maxNumber = 75;
+        let drawnNumbers = new Set();
+        let isAnimating = false;
+
+        // --- DOM Elements ---
+        const setupModal = document.getElementById('setup-modal');
+        const maxNumberInput = document.getElementById('max-number');
+        const drawnInput = document.getElementById('drawn-input');
+        const startBtn = document.getElementById('start-btn');
+        const drawBtn = document.getElementById('draw-btn');
+        const resetBtn = document.getElementById('reset-btn');
+        const boardEl = document.getElementById('bingo-board');
+        const currentNumDisplay = document.getElementById('current-number-display');
+        const soundEffect = document.getElementById('bingo-sound');
+
+        // --- Initialization ---
+        startBtn.addEventListener('click', () => {
+            const val = parseInt(maxNumberInput.value);
+            if (val >= 1 && val <= 99) {
+                maxNumber = val;
+                
+                // Parse pre-drawn numbers
+                const preDrawnStr = drawnInput.value.trim();
+                let preDrawn = [];
+                if (preDrawnStr) {
+                    preDrawn = preDrawnStr.split(',')
+                        .map(s => parseInt(s.trim()))
+                        .filter(n => !isNaN(n) && n >= 1 && n <= maxNumber);
+                }
+
+                initGame(preDrawn);
+                setupModal.classList.add('hidden');
+            } else {
+                alert("Please enter a number between 1 and 99.");
+            }
+        });
+
+        function initGame(preDrawn = []) {
+            drawnNumbers.clear();
+            boardEl.innerHTML = '';
+            currentNumDisplay.textContent = '-';
+            drawBtn.disabled = false;
+            
+             // Dynamic Grid Calculation to maximize space usage
+            // We want to approximate a square but bias towards width since screens are wide.
+            // Sqrt(75) ~ 8.6. So 9x9 or 10x8. 
+            // Sqrt(99) ~ 9.9. So 10x10.
+            // Let's use 10 cols for anything > 50, and adjust for smaller.
+            
+            let cols = 10;
+            if (maxNumber <= 25) cols = 5;
+            else if (maxNumber <= 49) cols = 7;
+            
+            // Refined Logic based on aspect ratio of container? 
+            // For simplicity and robustness: 10 cols is a safe standard for 75/90/99 bingo.
+            // If it's a small game (e.g. 1-10), 5 cols is nice.
+            
+            boardEl.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+            // Auto rows to fill height
+             boardEl.style.gridTemplateRows = `repeat(auto-fit, minmax(0, 1fr))`;
+            
+            for (let i = 1; i <= maxNumber; i++) {
+                const cell = document.createElement('div');
+                cell.classList.add('grid-cell');
+                cell.id = `cell-${i}`;
+                cell.textContent = i;
+                boardEl.appendChild(cell);
+            }
+
+            // Apply pre-drawn numbers
+            preDrawn.forEach(num => {
+                if (!drawnNumbers.has(num)) {
+                    drawnNumbers.add(num);
+                    const cell = document.getElementById(`cell-${num}`);
+                    if (cell) {
+                        cell.classList.add('active');
+                    }
+                }
+            });
+            
+            // Check if game is already over
+            if (drawnNumbers.size >= maxNumber) {
+                drawBtn.disabled = true;
+                currentNumDisplay.textContent = 'DONE';
+            } else if (drawnNumbers.size > 0) {
+                // Optional: Show the last drawn number? 
+                // Let's just keep it as '-' to indicate "waiting for NEXT call" 
+                // or user can interpret the grid.
+            }
+        }
+
+        // --- Core Logic ---
+        drawBtn.addEventListener('click', () => {
+            if (isAnimating) return;
+            if (drawnNumbers.size >= maxNumber) {
+                alert("All numbers have been drawn!");
+                drawBtn.disabled = true;
+                return;
+            }
+
+            lockControls();
+            
+            // Generate Random Number
+            let nextNum;
+            do {
+                nextNum = Math.floor(Math.random() * maxNumber) + 1;
+            } while (drawnNumbers.has(nextNum));
+
+            drawnNumbers.add(nextNum);
+            
+            // Animation Sequence
+            triggerAnimation(nextNum);
+        });
+
+        function lockControls() {
+            isAnimating = true;
+            drawBtn.disabled = true;
+        }
+
+        function unlockControls() {
+            isAnimating = false;
+            if (drawnNumbers.size < maxNumber) {
+                drawBtn.disabled = false;
+            }
+        }
+
+        function triggerAnimation(num) {
+            // Reset animation state (remove class to reset transform)
+            currentNumDisplay.classList.remove('is-tumbling');
+            currentNumDisplay.style.opacity = '1'; // Ensure visibility
+            
+            void currentNumDisplay.offsetWidth; // force reflow
+            
+            // Update content
+            currentNumDisplay.textContent = num;
+            
+            // Start Animation
+            currentNumDisplay.classList.add('is-tumbling');
+            
+            // Play Sound
+            playSound();
+
+            // End Animation Callback
+            setTimeout(() => {
+                activateCell(num);
+                unlockControls();
+            }, 2000); // Matches CSS animation duration
+        }
+
+        function activateCell(num) {
+            const cell = document.getElementById(`cell-${num}`);
+            if (cell) {
+                cell.classList.add('active');
+                // No need to scrollIntoView as we are now non-scrolling
+            }
+        }
+
+        function playSound() {
+            soundEffect.currentTime = 0;
+            soundEffect.play().catch(e => console.log("Audio play failed (interaction needed):", e));
+        }
+
+        // --- Reset ---
+        resetBtn.addEventListener('click', () => {
+            if (confirm("Are you sure you want to reset the board? This cannot be undone.")) {
+                setupModal.classList.remove('hidden');
+            }
+        });
+
+    </script>
+</body>
+</html>
